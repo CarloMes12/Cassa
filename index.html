@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Carlo.Mes - POS Cassa & Tavoli Sync</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --card-bg: #1e293b;
+            --card-hover: #334155;
+            --accent-color: #3b82f6;
+            --accent-green: #22c55e;
+            --accent-red: #ef4444;
+            --accent-amber: #f59e0b;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --border-color: #334155;
+            --radius: 14px;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        header {
+            height: 60px;
+            background-color: #090d16;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 18px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .brand h1 {
+            font-size: 22px;
+            font-weight: 900;
+            background: linear-gradient(135deg, #60a5fa, #a855f7);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .sync-badge {
+            background: rgba(34, 197, 94, 0.15);
+            border: 1px solid var(--accent-green);
+            color: var(--accent-green);
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 800;
+        }
+
+        .sync-badge.offline {
+            background: rgba(239, 68, 68, 0.15);
+            border-color: var(--accent-red);
+            color: var(--accent-red);
+        }
+
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .receipt-counter-badge {
+            background: #1e293b;
+            border: 1px solid var(--accent-color);
+            color: #60a5fa;
+            padding: 5px 12px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 800;
+        }
+
+        .btn-header {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+            padding: 8px 14px;
+            border-radius: 10px;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .pos-container {
+            flex: 1;
+            display: flex;
+            height: calc(100vh - 60px);
+            overflow: hidden;
+        }
+
+        .catalog-section {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 12px;
+            gap: 12px;
+            overflow: hidden;
+            border-right: 1px solid var(--border-color);
+        }
+
+        .categories-bar {
+            display: flex;
+            gap: 8px;
+            overflow-x: auto;
+            padding-bottom: 4px;
+        }
+
+        .cat-btn {
+            background: var(--card-bg);
+            border: 2px solid var(--border-color);
+            color: var(--text-muted);
+            padding: 10px 18px;
+            border-radius: 12px;
+            font-size: 15px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+
+        .cat-btn.active {
+            background: var(--accent-color);
+            color: #fff;
+            border-color: var(--accent-color);
+        }
+
+        .products-grid {
+            flex: 1;
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+            grid-auto-rows: 120px;
+            gap: 12px;
+            overflow-y: auto;
+        }
+
+        .product-card {
+            background: var(--card-bg);
+            border: 2px solid var(--border-color);
+            border-radius: var(--radius);
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            cursor: pointer;
+        }
+
+        .cart-section {
+            width: 360px;
+            background: #111827;
+            border-right: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .cart-header, .table-bar, .cart-footer {
+            padding: 12px 16px;
+            background: var(--card-bg);
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .table-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #0f172a;
+        }
+
+        .cart-items {
+            flex: 1;
+            overflow-y: auto;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .cart-item {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 10px 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .btn-hold {
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            color: #000;
+            border: none;
+            padding: 14px;
+            border-radius: 12px;
+            font-size: 15px;
+            font-weight: 900;
+            width: 100%;
+            cursor: pointer;
+            margin-top: 10px;
+        }
+
+        .open-orders-section {
+            width: 320px;
+            background: #090d16;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .open-orders-header {
+            padding: 12px 16px;
+            background: #111827;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .open-orders-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .order-card {
+            background: var(--card-bg);
+            border: 2px solid var(--accent-amber);
+            border-radius: 14px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        /* MODALI */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(6px);
+            display: flex; align-items: center; justify-content: center;
+            z-index: 1000; opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+        }
+        .modal-overlay.active { opacity: 1; pointer-events: auto; }
+        .modal-box {
+            background: #1e293b; border: 1px solid var(--border-color);
+            border-radius: 20px; padding: 22px; width: 92%; max-width: 500px;
+            display: flex; flex-direction: column; gap: 14px;
+        }
+
+        .touch-input {
+            background: #0f172a; border: 1px solid var(--border-color);
+            border-radius: 8px; color: white; padding: 10px; font-size: 14px; width: 100%;
+        }
+
+        .btn-confirm {
+            background: var(--accent-green); color: black; font-weight: 800; padding: 12px;
+            border-radius: 10px; border: none; cursor: pointer; text-align: center;
+        }
+
+        .toast-notification {
+            position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%) translateY(100px);
+            background: #22c55e; color: #000; font-size: 17px; font-weight: 900; padding: 14px 28px;
+            border-radius: 50px; transition: all 0.3s ease; z-index: 2000; opacity: 0;
+        }
+        .toast-notification.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="brand">
+            <span>🛒</span>
+            <h1>Carlo.Mes</h1>
+            <div class="sync-badge offline" id="sync-status">🔴 Non Sincronizzato</div>
+        </div>
+        <div class="header-actions">
+            <div class="receipt-counter-badge" id="counter-badge">Scontrino N°: 0001</div>
+            <button class="btn-header" onclick="openConfigModal()">⚙️ Configura Sync</button>
+        </div>
+    </header>
+
+    <div class="pos-container">
+        <div class="catalog-section">
+            <div class="categories-bar" id="categories-bar"></div>
+            <div class="products-grid" id="products-grid"></div>
+        </div>
+
+        <div class="cart-section">
+            <div class="cart-header">
+                <h2>🛒 Ordine In Corso</h2>
+            </div>
+            <div class="table-bar">
+                <span id="current-table-label" style="color:var(--accent-amber); font-weight:bold;">Nessun Tavolo</span>
+                <button style="background:var(--card-bg); border:1px solid var(--accent-amber); color:var(--accent-amber); padding:6px 12px; border-radius:8px;" onclick="promptTable()">Scegli Tavolo</button>
+            </div>
+
+            <div class="cart-items" id="cart-items"></div>
+
+            <div class="cart-footer">
+                <div style="display:flex; justify-content:space-between; font-size:22px; font-weight:900;">
+                    <span>TOTALE</span>
+                    <span id="cart-total" style="color:var(--accent-green);">€ 0.00</span>
+                </div>
+                <button class="btn-hold" onclick="holdCurrentOrder()">📌 TIENI APERTO (INVIA AL PC)</button>
+            </div>
+        </div>
+
+        <div class="open-orders-section">
+            <div class="open-orders-header">
+                <h2 style="color:var(--accent-amber); font-size:17px;">📑 Ordini Aperti</h2>
+            </div>
+            <div class="open-orders-list" id="open-orders-list"></div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="config-modal">
+        <div class="modal-box">
+            <h3>⚙️ Configurazione Firebase</h3>
+            <p style="font-size:13px; color:var(--text-muted);">Usa i dati del tuo progetto Firebase <b>carlo-mes</b>:</p>
+            
+            <label style="font-size:12px;">API Key:</label>
+            <input id="cfg-apikey" class="touch-input" value="AIzaSyDLZdohfHHLoF3On053cYesUHmexkIdKGM">
+
+            <label style="font-size:12px;">Project ID:</label>
+            <input id="cfg-projectid" class="touch-input" value="carlo-mes">
+
+            <label style="font-size:12px;">Database URL:</label>
+            <input id="cfg-dburl" class="touch-input" value="https://carlo-mes-default-rtdb.firebaseio.com">
+
+            <button class="btn-confirm" onclick="saveDirectConfig()">CONNETTI ORA 🚀</button>
+            <button style="background:#475569; color:white; padding:8px; border:none; border-radius:8px;" onclick="closeModal('config-modal')">Annulla</button>
+        </div>
+    </div>
+
+    <div class="toast-notification" id="toast-notif">
+        <span id="toast-text">Operazione completata</span>
+    </div>
+
+    <script>
+        const DEFAULT_PRODUCTS = [
+            { id: 'p_1', name: 'Spritz', price: 5.00, emoji: '🍹' },
+            { id: 'p_2', name: 'Caffè', price: 1.20, emoji: '☕' },
+            { id: 'p_3', name: 'Birra', price: 4.50, emoji: '🍺' },
+            { id: 'p_4', name: 'Toast', price: 3.50, emoji: '🥪' }
+        ];
+
+        let cart = [];
+        let selectedTable = null;
+        let openOrders = [];
+        let db = null;
+
+        window.onload = function() {
+            renderProducts();
+            autoConnectFirebase();
+        };
+
+        function autoConnectFirebase() {
+            const apiKey = localStorage.getItem('cfg_apikey') || "AIzaSyDLZdohfHHLoF3On053cYesUHmexkIdKGM";
+            const projectId = localStorage.getItem('cfg_projectid') || "carlo-mes";
+            const databaseURL = localStorage.getItem('cfg_dburl') || "https://carlo-mes-default-rtdb.firebaseio.com";
+
+            const config = {
+                apiKey: apiKey,
+                authDomain: `${projectId}.firebaseapp.com`,
+                databaseURL: databaseURL,
+                projectId: projectId,
+                storageBucket: `${projectId}.firebasestorage.app`
+            };
+
+            try {
+                if (!firebase.apps.length) firebase.initializeApp(config);
+                db = firebase.database();
+
+                // Test di connessione immediato
+                db.ref('.info/connected').on('value', (snap) => {
+                    if (snap.val() === true) {
+                        document.getElementById('sync-status').className = 'sync-badge';
+                        document.getElementById('sync-status').innerText = '🟢 Cloud Sincronizzato';
+                    } else {
+                        document.getElementById('sync-status').className = 'sync-badge offline';
+                        document.getElementById('sync-status').innerText = '🔴 Tentativo di connessione...';
+                    }
+                });
+
+                // Ascolta ordini aperti in tempo reale
+                db.ref('openOrders').on('value', snapshot => {
+                    const data = snapshot.val();
+                    openOrders = data ? Object.values(data) : [];
+                    renderOpenOrders();
+                });
+
+            } catch(e) {
+                console.error("Errore connessione", e);
+            }
+        }
+
+        function saveDirectConfig() {
+            localStorage.setItem('cfg_apikey', document.getElementById('cfg-apikey').value.trim());
+            localStorage.setItem('cfg_projectid', document.getElementById('cfg-projectid').value.trim());
+            localStorage.setItem('cfg_dburl', document.getElementById('cfg-dburl').value.trim());
+            closeModal('config-modal');
+            location.reload();
+        }
+
+        function renderProducts() {
+            const grid = document.getElementById('products-grid');
+            grid.innerHTML = '';
+            DEFAULT_PRODUCTS.forEach(p => {
+                grid.innerHTML += `
+                    <div class="product-card" onclick="addToCart('${p.id}')">
+                        <div style="font-size:30px;">${p.emoji}</div>
+                        <div style="font-weight:bold;">${p.name}</div>
+                        <div style="color:#38bdf8;">€ ${p.price.toFixed(2)}</div>
+                    </div>
+                `;
+            });
+        }
+
+        function addToCart(id) {
+            const prod = DEFAULT_PRODUCTS.find(p => p.id === id);
+            const item = cart.find(i => i.product.id === id);
+            if (item) item.qty++; else cart.push({ product: prod, qty: 1 });
+            renderCart();
+        }
+
+        function renderCart() {
+            const container = document.getElementById('cart-items');
+            container.innerHTML = '';
+            let total = 0;
+            cart.forEach(item => {
+                total += item.product.price * item.qty;
+                container.innerHTML += `
+                    <div class="cart-item">
+                        <span>${item.product.emoji} ${item.product.name} (x${item.qty})</span>
+                        <strong>€ ${(item.product.price * item.qty).toFixed(2)}</strong>
+                    </div>
+                `;
+            });
+            document.getElementById('cart-total').innerText = `€ ${total.toFixed(2)}`;
+            document.getElementById('current-table-label').innerText = selectedTable ? `Tavolo ${selectedTable}` : 'Nessun Tavolo';
+        }
+
+        function promptTable() {
+            const num = prompt("Inserisci il numero del Tavolo:");
+            if (num) { selectedTable = num; renderCart(); }
+        }
+
+        function holdCurrentOrder() {
+            if (cart.length === 0) return alert('Carrello vuoto!');
+            if (!db) return alert('Database non connesso!');
+
+            const orderId = 'ord_' + Date.now();
+            const orderData = {
+                id: orderId,
+                tableNumber: selectedTable,
+                items: cart,
+                total: cart.reduce((sum, i) => sum + (i.product.price * i.qty), 0),
+                timeStr: new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
+            };
+
+            db.ref('openOrders/' + orderId).set(orderData);
+            showToast('🚀 Ordine Inviato!');
+            cart = [];
+            selectedTable = null;
+            renderCart();
+        }
+
+        function renderOpenOrders() {
+            const container = document.getElementById('open-orders-list');
+            container.innerHTML = '';
+            if (openOrders.length === 0) {
+                container.innerHTML = `<div style="color:var(--text-muted); text-align:center;">Nessun ordine aperto</div>`;
+                return;
+            }
+            openOrders.forEach(ord => {
+                const summary = ord.items.map(i => `${i.qty}x ${i.product.name}`).join(', ');
+                container.innerHTML += `
+                    <div class="order-card">
+                        <div style="display:flex; justify-content:space-between; font-weight:bold; color:var(--accent-amber);">
+                            <span>🪑 ${ord.tableNumber ? 'Tavolo ' + ord.tableNumber : 'Senza Tavolo'}</span>
+                            <small>${ord.timeStr}</small>
+                        </div>
+                        <div style="font-size:12px; color:#cbd5e1;">${summary}</div>
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px;">
+                            <strong style="color:var(--accent-green);">€ ${ord.total.toFixed(2)}</strong>
+                            <button style="background:var(--accent-red); color:white; border:none; padding:4px 8px; border-radius:6px; cursor:pointer;" onclick="closeOrder('${ord.id}')">Chiudi / Incassa</button>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        function closeOrder(id) {
+            if (db) db.ref('openOrders/' + id).remove();
+        }
+
+        function openConfigModal() { document.getElementById('config-modal').classList.add('active'); }
+        function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+        function showToast(txt) {
+            const t = document.getElementById('toast-notif');
+            document.getElementById('toast-text').innerText = txt;
+            t.classList.add('show');
+            setTimeout(() => t.classList.remove('show'), 2500);
+        }
+    </script>
+</body>
+</html>
